@@ -1,7 +1,7 @@
 //@name demon_fx
-//@display-name 둥지 시스템 연출 + 운명선택 v1.55.7
+//@display-name 둥지 시스템 연출 + 운명선택 v1.57.3
 //@api 3.0
-//@version 1.55.7
+//@version 1.57.3
 //@update-url https://raw.githubusercontent.com/nially7/Goblin-nest/main/demon_fx_plugin.js
 (async()=>{
 'use strict';
@@ -864,9 +864,11 @@ async function cutinPlay(c){
  await new Promise(res=>{const t=setTimeout(res,2600);el.querySelector('.ci-skip').onclick=()=>{clearTimeout(t);res()}});
  el.remove();
 }
-const BT_HIT={gob:'hit_gob',knight:'hit_knight',wolf:'hit_wolf',drake:'hit_drake',pal:'hit_elite',archer:'hit_archer',mage:'hit_mage',elfr:'hit_elfr',humr:'hit_humr'};
+const BT_HIT={gob:'hit_gob',knight:'hit_knight',wolf:'hit_wolf',drake:'hit_drake',pal:'hit_elite',archer:'hit_archer',mage:'hit_mage',elfr:'hit_elfr',humr:'hit_humr',cow:'hit_cow',cap:'hit_cap',gen:'hit_gen',cata:'hit_cata',champ:'hit_champ'};
 const BT_LOOT={gob:'lgob',knight:'lknight',wolf:'lwolf',drake:'ldrake',pal:'lelite',archer:'larcher',mage:'lmage',elfr:'lelfr',humr:'lhumr'};
 const BT_STAND={gob:1,knight:1,wolf:1,drake:1,pal:1};   // 1번이 서 있는 그림인 세트 (나머지는 1~3이 모두 달리기)
+const BT_STAND0={archer:1,elfr:1,mage:1,cow:1,cap:1,gen:1,champ:1};
+const BT_SZ={drake:150,wolf:120,elfr:120,humr:120,cow:120,cap:120,gen:150,cata:150,champ:150},BT_ESZ={e_ogre:150},BT_SZ0=60;   // 장군·챔피언·투석기 150 · 무등 탄 기수 120 · 일반 병사 60   // 0번 서 있는 그림이 따로 있는 세트 (못 받으면 1번으로)
 async function battlePlay(P,UN){
  if(P&&P.log)P.log=P.log.map(x=>userName(x,UN));
  if(playing||!P)return;playing=true;diag.played++;
@@ -875,18 +877,23 @@ async function battlePlay(P,UN){
   ensureHead();
   if(!document.getElementById('bt-style')){const st=document.createElement('style');st.id='bt-style';st.textContent=BT_CSS;document.head.appendChild(st)}
   const atk=P.m!=='def',us=P.us||'gob',ur=P.ur||null,en=P.en||'e_vill';
-  const runF=a=>BT_STAND[a]?[a+'1',a+'2',a+'3',a+'4']:[a+'1',a+'1',a+'2',a+'3'];
+  const runF=a=>BT_STAND[a]?[a+'1',a+'2',a+'3',a+'4']:BT_STAND0[a]?[a+'0',a+'1',a+'2',a+'3']:[a+'1',a+'1',a+'2',a+'3'];
   const R=runF(us),RR=ur?runF(ur.anim):null,E=[en+'1',en+'2',en+'3'];
+  // 무리마다 대표 1기 (공격만 · 1무리부터 순서대로) · 투석기는 움직이지 않음
+  const SQ=atk&&Array.isArray(P.sq)&&P.sq.length?P.sq.slice(0,7).map(q=>({a:String(q.a||'gob'),s:q.s||'',p:q.p||'',cata:q.a==='cata'})):null;
+  const SQF=q=>q.cata?['cata0','cata1','cata2','cata3','cata4','cata5','cata6']:runF(q.a);
   const VS=P.vt==='basic'||!P.vt?['vil1','vil2','vil3','vil4']:[P.vt+'_a',P.vt+'_b',P.vt+'_b',P.vt+'_c'];
   const cv=Math.min(3,Math.max(1,+P.cv||1)),CA='cave'+cv+'_a',CB='cave'+cv+'_b',CC='cave'+cv+'_c',CD='cave'+cv+'_d';
-  const lootK=BT_LOOT[us]||'lgob',L=[lootK+'1',lootK+'2',lootK+'3'],LF=(us==='pal'||us==='knight')?1:-1;   // 원본이 왼쪽을 보고 있는 전리품 그림 (팔라딘 · 고블린 전사)
+  const lu=(SQ0=>{const q=SQ0&&SQ0.find(q=>BT_LOOT[q.a]);return q?q.a:us})(atk&&Array.isArray(P.sq)?P.sq:null);   // 이겨서 돌아오는 건 무리 중 하나만
+  const lootK=BT_LOOT[lu]||'lgob',L=[lootK+'1',lootK+'2',lootK+'3'],LF=(lu==='pal'||lu==='knight')?1:-1;   // 원본이 왼쪽을 보고 있는 전리품 그림 (팔라딘 · 고블린 전사)
   const names=new Set(['sky','ground_'+(P.gr||'grass'),'cloud','cloud2','burst','swords','skull','win','lose','arrow1','fireball',...R,...E,...VS,CA,CB,CC,CD,...L,BT_HIT[us]||'hit_gob','hit_'+en.slice(2)]);
   if(RR){RR.forEach(n=>names.add(n));if(ur.pose)names.add(ur.pose)}
+  if(SQ)SQ.forEach(q=>{SQF(q).forEach(n=>names.add(n));if(BT_HIT[q.a])names.add(BT_HIT[q.a]);if(q.p)names.add(q.p);if(q.s)names.add(q.s)});
   const ALC=en==='e_alc';if(ALC)for(let i=1;i<=8;i++)names.add('e_alc'+i);
   // 그림 미리 받기 (최대 5초)
   const U={};await Promise.race([Promise.all([...names].map(async n=>{const u=btImg(n);if(u&&await decodeImg(u))U[n]=u})),wait(5000)]);
-  const src=n=>U[n]||'';
-  const fly=us==='drake',H={drake:95,wolf:105}[us]||110;
+  const src=n=>U[n]||(/0$/.test(n)&&U[n.slice(0,-1)+'1'])||'';
+  const fly=us==='drake',H=BT_SZ[us]||BT_SZ0,HR=ur?(BT_SZ[ur.anim]||BT_SZ0):BT_SZ0,HE=BT_ESZ[en]||105;
   const OK={fail:'실 패',win:'성 공',great:'대성공',lose:'방어 실패',pyrrhic:'상처뿐인 승리',retreat:'후 퇴'}[P.o]||'';
   const good=P.o==='win'||P.o==='great'||P.o==='pyrrhic';
   const rows=(P.rows||[]).map(r=>`<div class="bt-rc"><span>${esc(r[0])}</span><b class="${esc(r[2]||'')}">${esc(r[1])}</b></div>`).join('');
@@ -895,13 +902,14 @@ async function battlePlay(P,UN){
 <div class="bt-win" id="bw" style="background-image:url('${src('sky')}')"><div class="bt-gr" style="background-image:url('${src('ground_'+(P.gr||'grass'))}')"></div>
 <img id="bcave" src="${src(CA)}" style="left:12px;bottom:50px;width:145px">
 ${atk?`<img id="bvil" src="${src(VS[0])}" style="right:16px;bottom:52px;width:190px">`:''}
-<img id="ben" class="bt-o" style="height:105px;bottom:30px;z-index:6">
-<img id="brg" class="bt-o" style="height:95px;bottom:30px;z-index:5">
-<img id="bus" style="height:${H}px;bottom:${fly?115:30}px;z-index:6">
+<img id="ben" class="bt-o" style="height:${HE}px;bottom:30px;z-index:6">
+<img id="brg" class="bt-o" style="height:${HR}px;bottom:30px;z-index:5">
+<img id="bus" style="height:${H}px;bottom:${fly?90:30}px;z-index:6">
 <img id="blt" class="bt-o" style="z-index:6">
 <img id="bc1" class="bt-o" src="${src('cloud2')}" style="width:160px;z-index:7"><img id="bc2" class="bt-o" src="${src('cloud')}" style="width:110px;z-index:7">
 <img id="bb1" class="bt-o" src="${src('burst')}" style="width:80px;z-index:8"><img id="bsw" class="bt-o" src="${src('swords')}" style="width:62px;z-index:8"><img id="bsk" class="bt-o" src="${src('skull')}" style="width:32px;z-index:8">
-<img id="bpj" class="bt-o" style="z-index:9"><img id="bhb" class="bt-o" src="${src('burst')}" style="width:60px;z-index:9">
+${SQ?SQ.map((q,i)=>`<img id="bqp${i}" class="bt-o" src="${src('cloud2')}" style="width:80px;bottom:30px;z-index:7"><img id="bq${i}" class="bt-o" style="height:${BT_SZ[q.a]||BT_SZ0}px;bottom:${q.a==='drake'?90:30+(i%2)*10}px;z-index:${q.cata?4:6-(i%2)}">`).join(''):''}
+<img id="bpj" class="bt-o" style="z-index:9"><img id="bpj1" class="bt-o" style="z-index:9"><img id="bpj2" class="bt-o" style="z-index:9"><img id="bpj3" class="bt-o" style="z-index:9"><img id="bhb" class="bt-o" src="${src('burst')}" style="width:60px;z-index:9">
 <img id="bban" class="bt-ban" src="${src(good?'win':'lose')}"><div class="bt-big" id="bbig" style="color:${good?'#d08a1c':'#c0462e'}">${OK}</div><div class="bt-log" id="blog"></div></div>
 <div id="bload"><div class="bt-bar"><div class="bt-fill" id="bfill"></div><span class="bt-pct" id="bpct">0%</span></div><div class="bt-tip" id="btip"></div></div>
 <div class="bt-res" id="bres"><div class="bt-rs">${rows}</div><div class="bt-badge${good?' ok':''}">${esc(P.badge||'')}</div><button class="bt-ok" id="bok">확인</button></div>
@@ -915,14 +923,28 @@ ${atk?`<img id="bvil" src="${src(VS[0])}" style="right:16px;bottom:52px;width:19
   const shots=[];  // [시작, 그림, 방향(1=왼→오), 맞는 쪽('us'|'en')]
   let t=2.2;
   const ourShot=ur?ur.shot:'',enShot=P.es||'';
-  if(ourShot||enShot){
+  // 무리: 원거리·투석기는 동굴 앞, 근접은 마을 쪽부터 줄 섬
+  const RI=SQ?SQ.map((q,i)=>i).filter(i=>SQ[i].s):[],MI=SQ?SQ.map((q,i)=>i).filter(i=>!SQ[i].s):[];
+  const qw=q=>(BT_SZ[q.a]||BT_SZ0)*(q.cata?.95:q.a==='elfr'?.6:.85);   // 대략 그림 너비
+  // 원거리: 동굴 앞에 그림 너비만큼 띄워 섬 · 근접: 멈추지 않고 마을까지 걸어가 도착한 순서대로 들어감
+  const SX=[];{let x=4;RI.forEach(i=>{SX[i]=x;x+=qw(SQ[i])+8});MI.forEach(i=>{SX[i]=330})}
+  const slot=i=>SX[i];
+  const WV=75,tIn=i=>.3+i*.9,arr=i=>tIn(i)+(SX[i]+100)/WV;   // 걷는 속도(px/초) · 들어오는 간격 · 도착 시각
+  const SQT=SQ?(()=>{const am=MI.map(arr),ar=RI.map(arr),f=am.length?Math.min(...am):(ar.length?Math.max(...ar)+3:3);
+   return{charge:Math.max(2.2,f-1),melee:f,end:(am.length?Math.max(...am)+.8:f)+3.5}})():null;
+  if(SQ){
+   t=SQT.charge;
+   if(enShot)for(let q=2.2;q<SQT.melee;q+=1.6)shots.push([q,enShot,-1,'us']);
+  }else if(ourShot||enShot){
    for(let i=0;i<2;i++){
     if(ourShot){shots.push([t,ourShot,1,atk?'vil':'en']);t+=.6}
     if(enShot){shots.push([t,enShot,-1,'us']);t+=.6}
    }
    t+=.5;
   }
-  const tCharge=t,tMelee=t+.8,tMeleeEnd=tMelee+2.9,tBan=tMeleeEnd+.2;
+  const tCharge=SQ?SQT.charge:t,tMelee=SQ?SQT.melee:t+.8,tMeleeEnd=SQ?SQT.end:tMelee+2.9,tBan=tMeleeEnd+.2;
+  if(SQ)RI.forEach((i,k)=>{for(let q=arr(i)+.4+k*.3;q<tMeleeEnd-.6;q+=SQ[i].cata?2:1.3)shots.push([q,SQ[i].s,1,'vil',i])});   // 원거리: 자리 잡으면 끝까지 계속 사격
+  else if(atk&&ourShot)for(let q=tMelee+.2;q<tMeleeEnd-.6;q+=.9)shots.push([q,ourShot,1,'vil']);
   const tBack=tBan+.8,backDur=good&&atk?4:(atk?1.6:1.8),tArr=tBack+backDur,tRes=tArr+(good&&atk?1.1:.6);
   const logs=P.log||[],logT=logs.map((_,i)=>2.2+(tMeleeEnd-2.2)*i/Math.max(1,logs.length));
   const vEnd=atk?(P.o==='great'?3:P.o==='win'?2:1):0;
@@ -952,7 +974,8 @@ ${atk?`<img id="bvil" src="${src(VS[0])}" style="right:16px;bottom:52px;width:19
     cutinPlay(c).catch(e=>err('cutin',e)).finally(()=>{hold+=performance.now()-holdAt;holdAt=null});requestAnimationFrame(frame);return}
    const k=Math.floor(s*6),mv=(a,b,p)=>a+(b-a)*Math.min(1,Math.max(0,p));
    let hitUs=false,hitEn=false,hitV=false,pj=null;
-   for(const[st,img,d,who]of shots){const p=(s-st)/.6;if(p>=0&&p<1)pj=[img,d,p];if(s>st+.6&&s<st+1.1){if(who==='us')hitUs=true;else if(who==='en')hitEn=true;else hitV=true}}
+   const pjs=[];
+   for(const[st,img,d,who,qi]of shots){const p=(s-st)/.6;if(p>=0&&p<1){pj=[img,d,p,qi];pjs.push(pj)}if(s>st+.6&&s<st+1.1){if(who==='us')hitUs=true;else if(who==='en')hitEn=true;else hitV=true}}
    // 아군 본대
    let ux,uImg,uFlip=1,uOp=1;
    if(atk){
@@ -966,14 +989,43 @@ ${atk?`<img id="bvil" src="${src(VS[0])}" style="right:16px;bottom:52px;width:19
     if(s>=tMelee&&s<tMeleeEnd)uOp=0;
     if(s>=tMeleeEnd&&!good)uOp=0;
    }
+   if(!atk||SQ)uOp=0;
    W.src=src(uImg);W.style.left=ux+'px';W.style.opacity=uOp;W.style.transform=`scaleX(${uFlip})`+(fly?` translateY(${Math.sin(s*7)*5}px)`:'')+(hitUs?` translateX(${Math.sin(s*60)*3}px)`:'');
    // 원거리 병력 (본대와 따로)
    const G=$('brg');
-   if(RR&&s<(atk?tMeleeEnd:tMeleeEnd)){
-    const firing=shots.some(([st,,d])=>d===1&&s>=st-.15&&s<st+.35);
-    const rx=atk?mv(-40,RX,(s-.3)/1.8):RX;const moving=atk&&s>.3&&s<2.1;
-    G.src=src(firing&&ur.pose?ur.pose:moving?RR[1+Math.floor(s*8)%3]:RR[0]);G.style.left=rx+'px';G.style.opacity=(!atk&&s>=tMelee)?0:1;
+   // 서 있을 땐 0번 그림 → 없으면 사격 자세 · 쏠 때는 사격 자세
+   const RS=RR&&U[RR[0]]?RR[0]:ur&&ur.pose&&U[ur.pose]?ur.pose:(RR?RR[0]:'');
+   if(RR){
+    let rx=atk?mv(-40,RX,(s-.3)/1.8):RX,img=RS,op=1,fl=1;const moving=atk&&s>.3&&s<2.1;
+    if(moving)img=RR[1+Math.floor(s*8)%3];
+    else if(ur.pose&&U[ur.pose]&&shots.some(([st,,d])=>d===1&&s>=st-.15&&s<st+.35))img=ur.pose;
+    if(atk&&s>=tMeleeEnd){
+     if(good){rx=mv(RX,330,(s-tMeleeEnd)/1.4);img=RR[1+Math.floor(s*8)%3];op=s<tMeleeEnd+1.4?1:0}   // 마을로 들어가 약탈 합류
+     else{const p0=Math.max(tMeleeEnd,tBack);rx=s<p0?RX:mv(RX,-60,(s-p0)/backDur);img=s<p0?RS:RR[1+Math.floor(s*10)%3];fl=s<p0?1:-1;op=s<p0+backDur?1:0}   // 본대와 함께 후퇴
+    }
+    if(!atk){if(s>=tMelee&&s<tMeleeEnd)op=0;else if(s>=tMeleeEnd)op=good?1:0}
+    G.src=src(img);G.style.left=rx+'px';G.style.opacity=op;G.style.transform=`scaleX(${fl})`;
    }else G.style.opacity=0;
+   if(!atk||SQ)G.style.opacity=0;
+   // 무리 대표들
+   if(SQ)SQ.forEach((q,i)=>{const Q=$('bq'+i);if(!Q)return;const F=SQF(q),sx=slot(i),fl0=q.a==='drake',ti=tIn(i),ta=arr(i);
+    let x=sx,img=F[0],op=1,fl=1;
+    if(s<ti){op=0;x=-100}
+    else if(s<ta){x=mv(-100,sx,(s-ti)/(ta-ti));img=q.cata?F[0]:F[1+Math.floor(s*6)%3]}
+    const PF=$('bqp'+i);if(PF)PF.style.opacity=0;
+    if(!q.s){   // 근접: 마을에 닿는 순간 안으로 사라짐
+     if(s>=ta)op=0;
+     if(!good&&s>=tBack){const tb=tBack+MI.indexOf(i)*.2;op=s>=tb&&s<tb+backDur?1:0;x=mv(330,-80,(s-tb)/backDur);img=F[1+Math.floor(s*10)%3];fl=-1}}
+    else if(s>=ta){   // 원거리 · 투석기: 자리에서 사격
+     if(q.cata){for(const[st,,,,qi]of shots)if(qi===i&&s>=st-.45&&s<st+.6)img=F[[1,2,3,3,4,5,6,6][Math.min(7,Math.floor((s-st+.45)/.13))]];if(hitUs)img=BT_HIT.cata}
+     else if(q.p&&U[q.p]&&shots.some(([st,,,,qi])=>qi===i&&s>=st-.15&&s<st+.35))img=q.p;
+     if(!q.cata&&hitUs&&s<tMelee&&BT_HIT[q.a])img=BT_HIT[q.a];
+     if(s>=tMeleeEnd){
+      if(good){if(q.cata)op=s<tBack?1:Math.max(0,1-(s-tBack)/.6);else{x=mv(sx,330,(s-tMeleeEnd)/((330-sx)/WV));img=F[1+Math.floor(s*6)%3];op=x<325?1:0}}   // 이기면 마을로 들어감 (돌아오는 건 전리품 든 하나만)
+      else if(q.cata)op=s<tBack?1:Math.max(0,1-(s-tBack)/.6);
+      else{x=s<tBack?sx:mv(sx,-80,(s-tBack)/backDur);img=s<tBack?F[0]:F[1+Math.floor(s*10)%3];fl=s<tBack?1:-1;op=s<tBack+backDur?1:0}}}
+    Q.src=src(img);Q.style.left=x+'px';Q.style.opacity=op;Q.style.transform=`scaleX(${fl})`+(fl0?` translateY(${Math.sin(s*7+i)*5}px)`:'');
+    if(s>=tRes){Q.style.opacity=0;const PF=$('bqp'+i);if(PF)PF.style.opacity=0}});
    // 적 (방어 때만 걸어 들어옴)
    const N=$('ben');
    if(!atk){
@@ -992,11 +1044,12 @@ ${atk?`<img id="bvil" src="${src(VS[0])}" style="right:16px;bottom:52px;width:19
      if(ALC){img='e_alc'+(3+Math.floor(s*10)%3);flip=-1}}
     N.src=src(img);N.style.left=ex+'px';N.style.opacity=op;N.style.transform=`scaleX(${flip})`+(hitEn?` translateX(${Math.sin(s*60)*3}px)`:'');
    }
-   // 투사체 (한 발씩)
+   // 투사체 (동시에 최대 4발)
    const PJ=$('bpj');
-   if(pj){const[img,d,p]=pj;PJ.src=src(img);PJ.style.width=(img==='fireball'?90:70)+'px';
-    const ax=atk?RX+70:RX+70,bx=atk?410:XE+20,x=d>0?mv(ax,bx,p):mv(bx,atk?XS+60:XS+60,p);
-    PJ.style.left=x+'px';PJ.style.top=(150-Math.sin(p*Math.PI)*25)+'px';PJ.style.opacity=1;PJ.style.transform=`scaleX(${d})`}else PJ.style.opacity=0;
+   ['bpj','bpj1','bpj2','bpj3'].forEach((id,j)=>{const E1=$(id),q=pjs[j];if(!q){E1.style.opacity=0;return}
+    const[img,d,p,qi]=q,rk=img==='rock';E1.src=src(img);E1.style.width=(img==='fireball'?90:rk?46:70)+'px';
+    const ax=qi!=null?slot(qi)+(SQ[qi].cata?70:50):RX+70,bx=atk?410:XE+20,x=d>0?mv(ax,bx,p):mv(bx,XS+60,p);
+    E1.style.left=x+'px';E1.style.top=((rk?110:150)-Math.sin(p*Math.PI)*(rk?70:25))+'px';E1.style.opacity=1;E1.style.transform=rk?`rotate(${p*540}deg)`:`scaleX(${d})`});
    const HB=$('bhb');HB.style.opacity=(hitV||hitEn)?1:0;HB.style.left=(atk?400:XE+30)+'px';HB.style.top='130px';
    // 근접 교전 (공격: 마을 위 / 방어: 동굴 앞)
    const fight=s>tMelee&&s<tMeleeEnd,cx=atk?380:70;
@@ -1011,7 +1064,7 @@ ${atk?`<img id="bvil" src="${src(VS[0])}" style="right:16px;bottom:52px;width:19
    else{C.src=src(s<tMelee?CA:s<tMeleeEnd?CB:(good?(s>tBack+1?CD:CB):CC));C.style.transform=fight?`translateX(${(k%2)*4-2}px)`:''}
    // 전리품 들고 천천히 귀환
    const LT=$('blt');
-   if(atk&&good&&s>=tBack&&s<tArr){const r=(s-tBack)/backDur,lw=us==='pal'?115:135;LT.style.width=lw+'px';LT.style.bottom=fly?'95px':'24px';LT.style.left=mv(360,70,r)+'px';LT.style.opacity=r>.92?(1-r)/.08:1;LT.src=src(L[Math.floor(s*4)%3]);LT.style.transform=`scaleX(${LF}) translateY(${Math.abs(Math.sin(s*6))*-3}px)`}else LT.style.opacity=0;
+   if(atk&&good&&s>=tBack&&s<tArr){const r=(s-tBack)/backDur,lh=BT_SZ[lu]||BT_SZ0;LT.style.width='auto';LT.style.height=lh+'px';LT.style.bottom=lu==='drake'?'95px':'24px';LT.style.left=mv(360,70,r)+'px';LT.style.opacity=r>.92?(1-r)/.08:1;LT.src=src(L[Math.floor(s*4)%3]);LT.style.transform=`scaleX(${LF}) translateY(${Math.abs(Math.sin(s*6))*-3}px)`}else LT.style.opacity=0;
    // 승패 표시 (사라지지 않음)
    const b=Math.min(1,Math.max(0,(s-tBan)/.45));$('bban').style.opacity=b;$('bban').style.transform=`translateX(-50%) scale(${.2+b*.8})`;$('bbig').style.opacity=b;
    // 글 · 진행 막대 · 전투 기록
