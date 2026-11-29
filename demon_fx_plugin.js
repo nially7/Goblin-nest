@@ -1,7 +1,7 @@
 //@name demon_fx
-//@display-name 둥지 시스템 연출 + 운명선택 v1.57.3
+//@display-name 둥지 시스템 연출 + 운명선택 v1.57.5
 //@api 3.0
-//@version 1.57.3
+//@version 1.57.5
 //@update-url https://raw.githubusercontent.com/nially7/Goblin-nest/main/demon_fx_plugin.js
 (async()=>{
 'use strict';
@@ -549,6 +549,7 @@ const FX={
   <div class="tx"><div class="tag">전직</div><div class="main">${esc(a)}</div>${s?`<div class="sub">${esc(s)}</div>`:''}</div></div>`}),
  reborn:(a,s,c)=>({ms:11600,run:()=>fxReborn(c),html:`<div class="fx cvx" style="--c:#${c||'60c890'};--d:11.6s;--tt:7.9s"><canvas class="cv"></canvas><div class="cvt"><div class="tag">${esc(s)}</div><div class="main">${esc(a)}</div></div></div>`}),
  sysfail:()=>({ms:4200,html:`<div class="fx sfl"><div class="sfl-scan"></div><div class="sfl-box"><div class="sfl-t" data-t="SYSTEM : FAILED">SYSTEM : FAILED</div><div class="sfl-s">[ ERROR ]</div></div></div>`}),
+ summon:(a,s,c)=>({ms:10000,run:()=>fxSummon(c),html:`<div class="fx cvx" style="--c:#${c||'ff5a28'};--d:10s;--tt:7s"><canvas class="cv"></canvas><div class="cvt"><div class="tag">${esc(s)}</div><div class="main">${esc(a)}</div></div></div>`}),
  corrupt:(a,s,c)=>({ms:9000,run:()=>fxCorrupt(c),html:`<div class="fx cvx" style="--c:#${c||'c490e8'};--d:9s;--tt:6s"><canvas class="cv"></canvas><div class="cvt"><div class="tag">${esc(s)}</div><div class="main">${esc(a)}</div></div></div>`}),
  ogre:(a,s)=>({ms:9000,run:()=>fxOgre(),html:`<div class="fx cvx cv-og" style="--c:#e8402a;--d:9s;--tt:6s"><canvas class="cv"></canvas><div class="cvt"><div class="tag">${esc(s)}</div><div class="main">${esc(a)}</div></div></div>`}),
  blight:(a,s)=>({ms:9000,run:()=>fxBlight(),html:`<div class="fx cvx cv-bl" style="--c:#4fbe72;--d:9s;--tt:6s"><canvas class="cv"></canvas><div class="cvt"><div class="tag">${esc(s)}</div><div class="main">${esc(a)}</div></div></div>`}),
@@ -650,6 +651,94 @@ function fxCorrupt(c){
    if(af<1.2){x.strokeStyle=`rgba(${R>>1},${G>>2},${B>>1},${(1-af/1.2)*.9})`;x.lineWidth=5*(1-af/1.2)+1;x.beginPath();x.ellipse(cx,cy,af*Math.max(w,h)*.6,af*Math.max(w,h)*.6,0,0,6.283);x.stroke()}
    if(af<.4){x.fillStyle=`rgba(${Math.min(255,R+40)},${Math.min(255,G+40)},${Math.min(255,B+40)},${(1-af/.4)*.7})`;x.fillRect(0,0,w,h)}
   }
+ });
+}
+/* 악마 소환: 육망성이 그려지고 → 불기둥(원통) → 악마 등장 */
+function fxSummon(c){
+ const[R,G,B]=hexRGB(c||'ff5a28'),rnd=rng32(31),P=[],T={draw:.3,run:2.9,fire:3.6,rise:5.4,boom:6.7};
+ const GL=[];for(let i=0;i<16;i++){const segs=[];let p=[(rnd()*3|0)-1,(rnd()*3|0)-1];for(let j=0;j<5;j++){const q=[(rnd()*3|0)-1,(rnd()*3|0)-1];if(q[0]!==p[0]||q[1]!==p[1])segs.push([p,q]);p=rnd()<.65?q:[(rnd()*3|0)-1,(rnd()*3|0)-1]}if(!segs.length)segs.push([[-1,-1],[1,1]]);GL.push(segs)}
+ const RUNE=Array.from({length:36},()=>rnd()*16|0),HX=[0,1,2].map(i=>({ph:i*2.094,d:i*.3,g:Array.from({length:40},()=>rnd()*16|0)}));
+ // 불꽃 스프라이트 (흰 → 노랑 → 주황 → 빨강)
+ const SPR=[[255,240,200],[255,190,90],[255,110,40],[200,30,15]].map(col=>{const s=document.createElement('canvas');s.width=s.height=64;const g=s.getContext('2d'),gd=g.createRadialGradient(32,32,0,32,32,32);
+  gd.addColorStop(0,`rgba(${col},1)`);gd.addColorStop(.4,`rgba(${col},.55)`);gd.addColorStop(1,`rgba(${col},0)`);g.fillStyle=gd;g.fillRect(0,0,64,64);return s});
+ // 육망성 경로 (단위원 위 좌표): 외원 → 내원 → 삼각형 2개 → 안쪽 원
+ const star=a=>[Math.cos(a-1.5708),Math.sin(a-1.5708)];
+ const TRI=[[0,2.094,4.189],[1.047,3.142,5.236]].map(tr=>tr.map(a=>star(a)));
+ const LINES=[];TRI.forEach(tr=>{for(let i=0;i<3;i++)LINES.push([tr[i],tr[(i+1)%3]])});
+ fxCanvas(10000,(x,w,h,t)=>{
+  const cx=w/2,gy=h*.7,RX=Math.min(w*.4,h*.5,420),RY=RX*.34,PH=Math.min(h*.62,RX*1.7);
+  const rot=t>T.run?Math.pow(t-T.run,1.6)*.35:0,fire=sm(T.fire,T.fire+.35,t),af=t>T.boom?t-T.boom:0,end=af?Math.max(0,1-af/1.1):1;
+  const P2=(u,v,s)=>{s=s||1;const a=rot,ux=u*Math.cos(a)-v*Math.sin(a),vy=u*Math.sin(a)+v*Math.cos(a);return[cx+ux*RX*s,gy+vy*RY*s]};
+  x.fillStyle='#050203';x.fillRect(0,0,w,h);x.lineCap='round';x.lineJoin='round';
+  // 바닥 빛
+  const gl=.15+sm(T.draw,T.run,t)*.25+fire*.4+(af?Math.max(0,.6-af*.5):0);
+  x.save();x.translate(cx,gy);x.scale(1,RY/RX);const bg=x.createRadialGradient(0,0,0,0,0,RX*1.5);bg.addColorStop(0,`rgba(${R},${G},${B},${gl})`);bg.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=bg;x.beginPath();x.arc(0,0,RX*1.5,0,6.283);x.fill();x.restore();
+  const sky=x.createRadialGradient(cx,gy-PH*.5,0,cx,gy-PH*.5,Math.max(w,h)*.7);sky.addColorStop(0,`rgba(${R},${G>>1},${B>>1},${fire*.22*end})`);sky.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=sky;x.fillRect(0,0,w,h);
+  // ---- 마법진 ----
+  const pulse=t>T.run?.75+.25*Math.sin(t*9):1,ink=Math.max(.25,end)*(af?1:1);
+  let pen=null;
+  const stroke=(pts,k)=>{if(k<=0)return;const n=pts.length-1,m=Math.max(1,Math.ceil(n*k));
+   x.beginPath();x.moveTo(...pts[0]);for(let i=1;i<=m;i++){const f=Math.min(1,(n*k-(i-1)));const a=pts[i-1],b=pts[i];x.lineTo(a[0]+(b[0]-a[0])*Math.min(1,f),a[1]+(b[1]-a[1])*Math.min(1,f))}
+   if(k<1){const i=Math.min(n,Math.floor(n*k)),f=n*k-i,a=pts[i],b=pts[Math.min(n,i+1)];pen=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}
+   x.stroke()};
+  const circ=(s,k,a0)=>{const pts=[];for(let i=0;i<=96;i++){const a=(a0||0)+i/96*6.283;pts.push(P2(Math.cos(a),Math.sin(a),s))}stroke(pts,k)};
+  const line=(a,b,s,k)=>{const pts=[];for(let i=0;i<=16;i++){const f=i/16;pts.push(P2((a[0]+(b[0]-a[0])*f)*s,(a[1]+(b[1]-a[1])*f)*s))}stroke(pts,k)};
+  const D=t-T.draw,seg=(a,b)=>Math.min(1,Math.max(0,(D-a)/(b-a)));
+  const drawCircle=()=>{
+   circ(1,seg(0,.7),-1.5708);circ(.9,seg(.55,1.05),1.5708);
+   LINES.forEach((L,i)=>line(L[0],L[1],.9,seg(1.05+i*.2,1.25+i*.2)));
+   circ(.45,seg(2.25,2.55),-1.5708);
+  };
+  for(const pass of[0,1]){
+   x.strokeStyle=pass?`rgba(255,${200+40*pulse|0},${150+60*pulse|0},${.95*ink})`:`rgba(${R},${G},${B},${.85*ink*pulse})`;
+   x.lineWidth=pass?1.4:4.5;x.shadowColor=`rgb(${R},${G},${B})`;x.shadowBlur=pass?6:22;pen=null;drawCircle();
+  }
+  x.shadowBlur=0;
+  // 룬 (두 원 사이)
+  const ra=sm(T.draw+2.3,T.draw+2.7,t)*ink;
+  if(ra>0)RUNE.forEach((gi,i)=>{const a=i/36*6.283,[px,py]=P2(Math.cos(a)*.95,Math.sin(a)*.95);x.save();x.translate(px,py);x.scale(RX*.022,RY*.022*1.3);x.beginPath();for(const[p,q]of GL[gi]){x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1])}x.lineWidth=.22;x.strokeStyle=`rgba(255,${180+60*pulse|0},120,${ra})`;x.stroke();x.restore()});
+  // 펜 불똥
+  if(pen&&t<T.run){x.globalCompositeOperation='lighter';x.drawImage(SPR[0],pen[0]-14,pen[1]-14,28,28);
+   if(rnd()<.7)P.push({x:pen[0],y:pen[1],vx:(rnd()-.5)*90,vy:-30-rnd()*70,b:t,l:.35+rnd()*.35,r:2.5+rnd()*3,k:1});x.globalCompositeOperation='source-over'}
+  // ---- 불기둥 (원통) ----
+  if(t>=T.fire&&t<T.boom+.5){const n=af?0:Math.round(12*fire+4);
+   for(let i=0;i<n;i++){const a=rnd()*6.283,rr=Math.pow(rnd(),.35)*.95;const[px,py]=P2(Math.cos(a)*rr,Math.sin(a)*rr);
+    P.push({x:px,y:py,up:PH*(.45+rnd()*.75)*(rr>.7?1:.7),b:t,l:.8+rnd()*.6,r:RX*(.04+rnd()*.05),k:2})}}
+  // 터질 때 바깥으로
+  if(af&&af<.06)for(let i=0;i<50;i++){const a=rnd()*6.283,v=RX*(.8+rnd()*1.6),hy=rnd();P.push({x:cx+Math.cos(a)*RX*.5*rnd(),y:gy-PH*hy*.8,vx:Math.cos(a)*v,vy:Math.sin(a)*v*.4-PH*.2*rnd(),b:t,l:.5+rnd()*.6,r:RX*(.03+rnd()*.04),k:3})}
+  // 원통 벽 + 나선 룬 (지금 타락 연출처럼)
+  if(fire>0&&end>0){const H1=PH*fire;
+   const wall=x.createLinearGradient(cx-RX,0,cx+RX,0);const wa=.28*end;wall.addColorStop(0,'rgba(0,0,0,0)');wall.addColorStop(.08,`rgba(${R},${G},${B},${wa})`);wall.addColorStop(.25,`rgba(${R},${G>>1},${B>>1},${wa*.35})`);wall.addColorStop(.75,`rgba(${R},${G>>1},${B>>1},${wa*.35})`);wall.addColorStop(.92,`rgba(${R},${G},${B},${wa})`);wall.addColorStop(1,'rgba(0,0,0,0)');
+   x.globalCompositeOperation='lighter';x.fillStyle=wall;for(let k=0;k<14;k++){x.globalAlpha=Math.pow(1-k/14,1.5);x.fillRect(cx-RX,gy-H1*(k+1)/14,RX*2,H1/14+1)}x.globalAlpha=1;x.globalCompositeOperation='source-over';
+   HX.forEach(ch=>{for(let i=0;i<40;i++){const s=((t-T.fire-ch.d)*14-i);if(s<0||s>40)continue;const th=s*.4+ch.ph+t*.8,z=Math.sin(th),px=cx+Math.cos(th)*RX*.97,py=gy-s/40*PH*fire+z*RY;
+    x.save();x.translate(px,py);x.rotate(-Math.cos(th)*.6);x.scale(RX*.03,RX*.038);x.beginPath();for(const[p,q]of GL[ch.g[i]]){x.moveTo(p[0],p[1]);x.lineTo(q[0],q[1])}
+    x.lineWidth=.32;x.strokeStyle=`rgba(255,${z>0?190:120},${z>0?120:70},${(z>0?.85:.3)*end*(1-s/40*.6)})`;x.stroke();x.restore()}});
+  }
+  // ---- 불꽃 입자 ----
+  x.globalCompositeOperation='lighter';
+  for(let i=P.length-1;i>=0;i--){const p=P[i],a=(t-p.b)/p.l;if(a>=1){P.splice(i,1);continue}
+   let px,py,r,al,si;
+   if(p.k===2){const e=1-Math.pow(1-a,1.6);px=p.x+(cx-p.x)*e*.3+Math.sin(t*7+p.b*13)*RX*.02;py=p.y-p.up*e;r=p.r*(1+a*.6)*(1-a*.5);al=(1-a)*.5;si=Math.min(3,Math.floor(a*3.2+.6))}
+   else{px=p.x+p.vx*a*p.l;py=p.y+p.vy*a*p.l+a*a*40;r=p.r*(1-a*.4);al=(1-a)*(p.k===3?.6:.9);si=Math.min(3,Math.floor(a*4+(p.k===3?1:0)))}
+   x.globalAlpha=al;x.drawImage(SPR[si],px-r*1.6,py-r*1.6,r*3.2,r*3.2)}
+  x.globalAlpha=1;x.globalCompositeOperation='source-over';
+  // ---- 악마의 형체 (불 속에서 드러남) ----
+  const fig=sm(T.rise,T.boom,t),fy=gy-PH*.42,fH=PH*.62;
+  if(fig>0){x.save();x.translate(cx,fy);
+   const body=(col,a0,s)=>{x.save();x.scale(fH*.19*s/100,fH*.5*s/100);const gd=x.createRadialGradient(0,0,0,0,0,100);gd.addColorStop(0,`rgba(${col},${a0})`);gd.addColorStop(.6,`rgba(${col},${a0*.6})`);gd.addColorStop(1,`rgba(${col},0)`);x.fillStyle=gd;x.beginPath();x.arc(0,0,100,0,6.283);x.fill();x.restore()};
+   x.globalCompositeOperation='lighter';const au=fig*(af?.75+.25*Math.sin(t*4):1);
+   x.save();x.scale(fH*.42/100,fH*.7/100);const ag=x.createRadialGradient(0,0,0,0,0,100);ag.addColorStop(0,`rgba(${R},${G>>1},${B>>1},${.55*au})`);ag.addColorStop(.5,`rgba(${R},${G>>2},${B>>2},${.25*au})`);ag.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=ag;x.beginPath();x.arc(0,0,100,0,6.283);x.fill();x.restore();
+   x.globalCompositeOperation='source-over';
+   body('8,1,4',.97*fig,1);body('8,1,4',.8*fig,.8);
+   // 뿔
+   x.fillStyle=`rgba(10,2,6,${fig*.95})`;for(const sg of[-1,1]){x.beginPath();x.moveTo(sg*fH*.035,-fH*.36);x.quadraticCurveTo(sg*fH*.12,-fH*.42,sg*fH*.1,-fH*.52);x.quadraticCurveTo(sg*fH*.08,-fH*.42,sg*fH*.015,-fH*.37);x.fill()}
+   // 눈
+   const eo=sm(T.boom-.5,T.boom-.2,t);if(eo>0){x.globalCompositeOperation='lighter';for(const sg of[-1,1]){const ex=sg*fH*.028,ey=-fH*.3;x.drawImage(SPR[2],ex-fH*.03,ey-fH*.015,fH*.06,fH*.03);x.fillStyle=`rgba(255,230,180,${eo})`;x.beginPath();x.ellipse(ex,ey,fH*.012,fH*.004*eo+.5,0,0,6.283);x.fill()}x.globalCompositeOperation='source-over'}
+   x.restore()}
+  // 섬광 · 충격파
+  if(af){if(af<.35){x.fillStyle=`rgba(255,200,150,${(1-af/.35)*.5})`;x.fillRect(0,0,w,h)}
+   if(af<1){const rr=af*Math.max(w,h)*.7;x.strokeStyle=`rgba(${R},${G},${B},${(1-af)*.8})`;x.lineWidth=6*(1-af)+1;x.beginPath();x.ellipse(cx,gy,rr,rr*.34,0,0,6.283);x.stroke()}}
+  if(t>=T.fire&&t<T.fire+.3){x.fillStyle=`rgba(255,160,90,${(1-(t-T.fire)/.3)*.45})`;x.fillRect(0,0,w,h)}
  });
 }
 /* 라이벌 타락 3종 (오우거 · 블라이트 · 뱀파이어): 가운데 빛 덩어리(타락 연출과 같은 모양) 위에 그림 */
@@ -2079,7 +2168,13 @@ async function svOpen(kind){
  try{
   ensureHead();
   const ci=await host.getCurrentCharacterIndex(),ch=await host.getCurrentChatIndex();
-  if(kind==='x'){
+  if(kind==='d'){
+   const chat=await host.getChatFromIndex(ci,ch),ss=(chat&&chat.scriptstate)||{};
+   let d={},e=null;try{d=JSON.parse(ss['$N_dbg']||'{}')}catch{}try{e=JSON.parse(ss['$E_sync']||'null')}catch{}
+   const code=['[시스템 안내 (OOC)]',d.n||'(없음)','','["악마 / demon"이 들어간 줄] (메시지 '+(d.c||0)+'개)',...((d.h&&d.h.length)?d.h:['(없음)']),'','[마지막 저장 오류]',e?(e.w+' (메시지 '+e.l+'개): '+e.e):'(없음)'].join('\n');
+   svWin('마지막 요청 확인',`<p class="sv-p">복사를 눌러서 그대로 붙여 넣어 주세요.</p><textarea class="sv-t" readonly>${esc(code)}</textarea>
+     <div class="sv-btns"><button class="sv-b sv-go" data-a="copy">복사</button><button class="sv-b" data-a="x">닫기</button></div>`);
+  }else if(kind==='x'){
    const chat=await host.getChatFromIndex(ci,ch);const g=chat&&chat.scriptstate&&chat.scriptstate['$G'];
    let code='',e='';try{if(!g)throw Error('아직 저장된 진행이 없어요.');code=svMake(g)}catch(x){e=String(x.message||x)}
    svWin('저장 코드 만들기',e?`<p class="sv-p">${esc(e)}</p><div class="sv-btns"><button class="sv-b" data-a="x">닫기</button></div>`
@@ -2135,13 +2230,14 @@ async function svScan(){
  if(key!==svChat){svChat=key;svLast=null}
  const l=await doc.querySelectorAll('[class*="dm-xreq-"]');const n=l?await l.length():0;
  if(!n)return;
- let x=0,im=0;
+ let x=0,im=0,dq=0;
  for(let i=0;i<n;i++){const el=await l.at(i);let c='';try{c=await el.getClassName()||''}finally{release(el)}
-  x=Math.max(x,+((c.match(/dm-xreq-(\d+)/)||[])[1]||0));im=Math.max(im,+((c.match(/dm-ireq-(\d+)/)||[])[1]||0))}
- if(svLast===null){svLast={x,im};return}
- if(x>svLast.x){svLast.x=x;svOpen('x').catch(e=>err('save',e))}
+  x=Math.max(x,+((c.match(/dm-xreq-(\d+)/)||[])[1]||0));im=Math.max(im,+((c.match(/dm-ireq-(\d+)/)||[])[1]||0));dq=Math.max(dq,+((c.match(/dm-dreq-(\d+)/)||[])[1]||0))}
+ if(svLast===null){svLast={x,im,dq};return}
+ if(dq>(svLast.dq||0)){svLast.dq=dq;svOpen('d').catch(e=>err('save',e))}
+ else if(x>svLast.x){svLast.x=x;svOpen('x').catch(e=>err('save',e))}
  else if(im>svLast.im){svLast.im=im;svOpen('i').catch(e=>err('save',e))}
- if(x<svLast.x)svLast.x=x;if(im<svLast.im)svLast.im=im;
+ if(x<svLast.x)svLast.x=x;if(im<svLast.im)svLast.im=im;if(dq<(svLast.dq||0))svLast.dq=dq;
 }
 async function refresh(){
  if(stopped||!doc)return;
