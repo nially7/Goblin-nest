@@ -1,7 +1,7 @@
 //@name demon_fx
-//@display-name 둥지 시스템 연출 + 운명선택 v1.57.30
+//@display-name 둥지 시스템 연출 + 운명선택 v1.57.31
 //@api 3.0
-//@version 1.57.30
+//@version 1.57.31
 //@update-url https://raw.githubusercontent.com/nially7/Goblin-nest/main/demon_fx_plugin.js
 (async()=>{
 'use strict';
@@ -2839,9 +2839,31 @@ async function refresh(){
  try{await dsScan()}catch(e){err('ds',e)}
  try{await bkScan()}catch(e){err('bk',e)}
  try{await svScan()}catch(e){err('sv',e)}
+ try{await winScan()}catch(e){err('win',e)}
  finally{running=false;if(again){again=false;schedule()}}
 }
 function schedule(){if(stopped)return;clearTimeout(timer);timer=setTimeout(refresh,60)}
+// 상태창 [WINDOW]: 화면에 들어온 뒤 1.5초 지나면 한 번 열림 (다시 그려져도 다시 안 열림)
+const WIN_DONE=new Set(),WIN_SEEN={};let winT=null,winBusy=false,winVH=0,winSc=false;
+async function winScan(){
+ if(!doc||winBusy)return;winBusy=true;let pend=0;
+ try{
+  const l=await doc.querySelectorAll('.dm-win-new');const n=l?await l.length():0;if(!n)return;
+  try{const h=await doc.querySelector('html');if(h){const c=typeof h.clientHeight==='function'?await h.clientHeight():await h.clientHeight;if(c>0)winVH=c;release(h)}}catch{}
+  if(!winSc){winSc=true;try{await doc.addEventListener('scroll',()=>{clearTimeout(winT);winT=setTimeout(()=>winScan().catch(e=>err('win',e)),120)},{capture:true,passive:true})}catch{}}
+  const vh=winVH||innerHeight||800,now=Date.now();
+  for(let i=0;i<n;i++){const el=await l.at(i);try{
+   const cls=await el.getClassName()||'',k=(cls.match(/dm-wk-([\w-]+)/)||[])[1];if(!k)continue;
+   if(WIN_DONE.has(k)){if(!/dm-win-(go|done)/.test(cls))await el.setClassName(cls.replace(/\s*dm-win-wait/g,'')+' dm-win-done');continue}
+   if(!/dm-win-wait/.test(cls))await el.setClassName(cls+' dm-win-wait');
+   pend++;
+   const r=await el.getBoundingClientRect();
+   if(!(r&&r.bottom>30&&r.top<vh-30)){delete WIN_SEEN[k];continue}
+   if(!WIN_SEEN[k])WIN_SEEN[k]=now;
+   if(now-WIN_SEEN[k]>=1500){WIN_DONE.add(k);delete WIN_SEEN[k];pend--;await el.setClassName((await el.getClassName()||cls).replace(/\s*dm-win-wait/g,'')+' dm-win-go')}
+  }finally{release(el)}}
+ }finally{winBusy=false;clearTimeout(winT);if(pend>0)winT=setTimeout(()=>winScan().catch(e=>err('win',e)),300)}
+}
 
 let asked=false;
 async function attach(){
