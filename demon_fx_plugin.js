@@ -1,7 +1,7 @@
 //@name demon_fx
-//@display-name 둥지 시스템 연출 + 운명선택 v1.57.32
+//@display-name 둥지 시스템 연출 + 운명선택 v1.57.33
 //@api 3.0
-//@version 1.57.32
+//@version 1.57.33
 //@update-url https://raw.githubusercontent.com/nially7/Goblin-nest/main/demon_fx_plugin.js
 (async()=>{
 'use strict';
@@ -235,6 +235,14 @@ body{font-family:Georgia,'Noto Serif KR',serif;color:#e8dcc8}
 @keyframes bkActGlow{0%,100%{box-shadow:inset 0 1px 0 rgba(255,220,235,.25),0 0 0 1.5px #c9a35e,0 0 0 3px rgba(80,10,30,.6),0 6px 14px rgba(60,0,20,.45)}50%{box-shadow:inset 0 1px 0 rgba(255,220,235,.25),0 0 0 1.5px #e8c77e,0 0 0 3px rgba(80,10,30,.6),0 6px 14px rgba(60,0,20,.45),0 0 22px rgba(200,60,110,.7)}}
 .bk-txt p.q{text-indent:0;padding-left:.6em;border-left:2px solid rgba(140,40,30,.45);color:#5a170f;font-weight:700}
 .bk-txt p.sfx{text-indent:0;text-align:center;font:900 1.6em Cinzel,'Noto Serif KR',serif;letter-spacing:.06em;color:#6a1a10;margin:.8em 0}
+/* 책 안 상태창 [WINDOW:제목]…[/WINDOW]: 보인 뒤 1.5초 지나 열림 */
+.bk-win{margin:.6em auto 1.1em;max-width:30em;padding:.5em 1em .8em;background:linear-gradient(175deg,rgba(20,18,35,.9),rgba(10,8,22,.94));border:1px solid rgba(180,160,100,.45);border-radius:8px;box-shadow:0 0 18px rgba(180,160,100,.15),inset 0 0 30px rgba(0,0,0,.45);font:400 .82em/1.6 'Noto Sans KR',sans-serif;color:#e0d8c8;text-indent:0;opacity:0;transform:scaleY(.2);transform-origin:50% 50%}
+.bk-win.on{animation:bkWinIn .5s cubic-bezier(.2,.8,.2,1) both}
+@keyframes bkWinIn{0%{opacity:0;transform:scaleY(.2);filter:brightness(1.8)}65%{opacity:1;transform:scaleY(1.02)}100%{opacity:1;transform:none;filter:none}}
+.bk-win-h{display:flex;align-items:center;justify-content:center;gap:10px;padding:0 0 .4em;margin:0 0 .5em;border-bottom:1px solid rgba(180,160,100,.2);color:#8a6d2b;font-size:.75em}
+.bk-win-h b{font:700 1.25em 'Noto Sans KR',sans-serif;letter-spacing:3px;color:#c8a84e;text-shadow:0 0 8px rgba(180,160,100,.35)}
+.bk-win-r{display:flex;justify-content:space-between;gap:14px}.bk-win-r span{color:rgba(200,190,170,.6)}.bk-win-r b{font-weight:600;color:#e0d8c8;text-align:right}
+.bk-win-r b.up{color:#7fd0a0}.bk-win-r b.dn{color:#e04030}.bk-win-p{color:#e0d8c8}
 .bk-txt p.first::first-letter{float:left;font-size:3.1em;line-height:.9;padding:6px 8px 0 0;color:#7a2a14;font-weight:700}
 .bk-one{border-radius:3px}
 .bk-one-sc{position:absolute;inset:0;overflow-y:auto;z-index:3;-webkit-overflow-scrolling:touch}
@@ -2145,6 +2153,7 @@ const STORIES={
 };
 // imgFirst(EV 책): [이미지] 다음 글이 한 장 · 기본(이야기책): 글 다음 [이미지]가 한 장
 function bookPages(text,imgFirst){
+ text=winPack(String(text||''));
  const pages=[];let paras=[],cur='';
  const flush=img=>{if(paras.length||img)pages.push({img:img||'',paras});paras=[]};
  for(const block of text.split(/\n\s*\n/)){
@@ -2177,6 +2186,7 @@ function actHTML(c,e){
  return `<div class="bk-act"><button class="bk-actb" data-a="act" data-v="${esc(c+'|'+e)}"><b>타락시킨다</b><small>${esc(a.n||c)} · ${esc(m.ko)}</small></button></div>`;
 }
 function paraHTML(t,i){
+ if(/^\[WINDOW:/.test(t.trim()))return winHTML(t.trim());
  const am=t.trim().match(/^\[타락\|\s*([CS]\d+[A-Z]?)\s*\|\s*(E-?\d+)\s*\]$/);if(am)return actHTML(am[1],am[2]);
  const raw=t.replace(/[*`]/g,'').trim(),e=inlHTML(t),wholeI=/^\*[^*][\s\S]*\*$/.test(t)&&!/^\*\*/.test(t);
  if(/^`[^`]+`$/.test(t))return `<p class="sys">${esc(raw)}</p>`;                       // `[CONGRATULATIONS!]` → 시스템 창
@@ -2187,12 +2197,22 @@ function paraHTML(t,i){
 }
 /* ---------- 책장 로어북 (책장1, 책장2 …): Lua가 채팅 변수 cbk_이름 에 {t:제목, b:본문}을 넣어 둠 → 핑크 책으로 ----------
    한 줄 = 한 문단 · [img|이름] = 그림 (줄 중간에 있어도 따로 뺌) · 문단 사이에 단독으로 있는 "대사"는 대사 문단으로 */
+const WIN_RE=/\[WINDOW(?:[:：]([^\]\n]*))?\]([\s\S]*?)\[\/WINDOW\]/g;
+function winPack(t){return t.replace(WIN_RE,(_,ti,b)=>'\n\n[WINDOW:'+(ti||'').trim()+']'+b.trim().replace(/\r/g,'').replace(/\n+/g,'\u001e')+'[/WINDOW]\n\n')}
+function winHTML(t){
+ const m=t.match(/^\[WINDOW:([^\]]*)\]([\s\S]*)\[\/WINDOW\]$/);if(!m)return '';
+ const rows=m[2].split('\u001e').map(l=>l.replace(/：/g,':').trim()).filter(Boolean).map(l=>{const kv=l.match(/^([^:]{1,40}):\s*(.+)$/);
+  if(!kv)return `<div class="bk-win-p">${esc(l)}</div>`;const v=kv[2],c=/^\+/.test(v)?' class="up"':(/^[-−]/.test(v)?' class="dn"':'');
+  return `<div class="bk-win-r"><span>${esc(kv[1].trim())}</span><b${c}>${esc(v)}</b></div>`}).join('');
+ return `<div class="bk-win"><div class="bk-win-h">━━<b>${esc(m[1].trim()||'상태창')}</b>━━</div>${rows}</div>`;
+}
 function cbkText(b){
  let t=String(b||'').replace(/\r/g,'');
+ const W=[];t=t.replace(WIN_RE,m=>'\n\u0002'+(W.push(m)-1)+'\u0003\n');
  t=t.replace(/[ \t]*(\[img\|[^\]]+\])[ \t]*/g,'\n$1\n');
  t=t.replace(/[ \t]*(\[타락\|[^\]]+\])[ \t]*/g,'\n$1\n');
  t=t.replace(/(^|[ \t])(["“][^"”\n]+["”])(?=[ \t]|$)/gm,'\n$2\n');
- return t.split('\n').map(x=>x.trim()).filter(Boolean).join('\n\n');
+ return winPack(t.split('\n').map(x=>x.trim()).filter(Boolean).join('\n\n').replace(/\u0002(\d+)\u0003/g,(_,i)=>W[+i]));
 }
 /* ---------- 책장에서 연 책: 표지(GitHub ui/cover_분류.webp)가 나와 옆으로 펼쳐진 뒤 책 화면으로 ---------- */
 let autoOpen=false;
@@ -2312,7 +2332,7 @@ async function bookPlay(id){
   function openBook(){
    if(opened||opening)return;opening=true;
    const r=document.querySelector('.bk');if(r){r.classList.remove('bk-closed');r.classList.add('bk-opening')}
-   setTimeout(()=>{opened=true;opening=false;const l=document.querySelector('.bk-lid');if(l)l.remove();const r2=document.querySelector('.bk');if(r2)r2.classList.remove('bk-opening')},1250);
+   setTimeout(()=>{opened=true;opening=false;const l=document.querySelector('.bk-lid');if(l)l.remove();const r2=document.querySelector('.bk');if(r2)r2.classList.remove('bk-opening');winWatch()},1250);
   }
   const total=()=>pages.length,cur=()=>pi;
   const left=p=>p.img&&urls[p.img]?`<div class="bk-img${p.prev?' bk-prev':''}"><img src="${dsEsc(urls[p.img])}" alt=""></div>`
@@ -2329,6 +2349,17 @@ async function bookPlay(id){
     <div class="bk-book${m?' bk-single':''}">${inner}${shut?lid:''}</div>
     <div class="bk-nav"><button class="bk-btn" data-a="prev"${n<=0?' disabled':''}>◀ 이전</button><span>${n+1} / ${t}</span><button class="bk-btn${lastPg?' bk-go':''}" data-a="next">${lastPg?'닫기':'다음 ▶'}</button></div></div>`;
    document.querySelectorAll('.bk-txt,.bk-one-sc').forEach(x=>x.scrollTop=0);
+   winWatch();
+  }
+  // 상태창: 화면에 보인 뒤 1.5초 지나면 열림 (책이 펼쳐진 뒤에만)
+  let winIO=null;
+  function winWatch(){
+   if(winIO){winIO.disconnect();winIO=null}
+   const ws=[...document.querySelectorAll('.bk-win:not(.on)')];if(!ws.length||!opened)return;
+   winIO=new IntersectionObserver(es=>{for(const e of es){const w=e.target;
+    if(e.isIntersecting){if(!w._t)w._t=setTimeout(()=>{w.classList.add('on');winIO&&winIO.unobserve(w)},1500)}
+    else{clearTimeout(w._t);w._t=null}}},{threshold:.35});
+   ws.forEach(w=>winIO.observe(w));
   }
   function go(d){
    if(!opened){if(d>0)openBook();return}
